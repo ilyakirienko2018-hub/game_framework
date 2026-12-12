@@ -45,6 +45,7 @@ namespace demo
             }
 
             const Camera2D& camera() const { return camera_; }
+            Vec2 canvasSize() const override { return camera_.canvasSize(); }
 
             void render(Renderer& renderer, float alpha, bool debug) const override
             {

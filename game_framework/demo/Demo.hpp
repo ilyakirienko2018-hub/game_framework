@@ -11,16 +11,14 @@ namespace demo
     {
     public:
         explicit Art(gf::Renderer& renderer);
-        ~Art();
         Art(const Art&) = delete;
         Art& operator=(const Art&) = delete;
 
         gf::UV uv(Tile tile) const;
-        gf::Texture texture() const { return texture_; }
+        const gf::Texture& texture() const { return atlas_.texture(); }
 
     private:
-        gf::Renderer& renderer_;
-        gf::Texture texture_{};
+        gf::TextureAtlas atlas_;
     };
 
     std::unique_ptr<gf::Scene> makeScene(Mode mode, const Art* art);

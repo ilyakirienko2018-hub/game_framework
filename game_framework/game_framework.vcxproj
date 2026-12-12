@@ -51,6 +51,7 @@
     <ClCompile Include="engine\Logger.cpp" />
     <ClCompile Include="engine\Physics.cpp" />
     <ClCompile Include="engine\Renderer.cpp" />
+    <ClCompile Include="engine\World.cpp" />
     <ClCompile Include="demo\CameraDemo.cpp" />
     <ClCompile Include="demo\Combat.cpp" />
     <ClCompile Include="demo\Demo.cpp" />
@@ -66,6 +67,7 @@
     <ClInclude Include="engine\Math.hpp" />
     <ClInclude Include="engine\Physics.hpp" />
     <ClInclude Include="engine\Renderer.hpp" />
+    <ClInclude Include="engine\Texture2D.hpp" />
     <ClInclude Include="engine\World.hpp" />
     <ClInclude Include="demo\Demo.hpp" />
     <ClInclude Include="tests\RendererChecks.hpp" />

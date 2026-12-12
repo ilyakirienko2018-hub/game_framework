@@ -45,12 +45,12 @@ namespace demo
                 for (const auto rect : Terrain)
                     world_.create({rect.x, rect.y}, {}, Body{BodyType::Static, {0, 0, rect.w, rect.h}});
                 player_ = world_.create({82, 88}, Sprite{{-24, 0, 48, 48}, {},
-                    art_ ? art_->texture() : 0, art_ ? art_->uv(Scout) : UV{}, 10},
+                    art_ ? art_->texture() : Texture{}, art_ ? art_->uv(Scout) : UV{}, 10},
                     Body{BodyType::Dynamic, {-12, 0, 24, 41}});
                 for (std::size_t i = 0; i < signals_.size(); ++i)
                 {
                     signals_[i] = world_.create(Signals[i],
-                        Sprite{{-16, -16, 32, 32}, {}, art_ ? art_->texture() : 0,
+                        Sprite{{-16, -16, 32, 32}, {}, art_ ? art_->texture() : Texture{},
                             art_ ? art_->uv(Crystal) : UV{}, 1});
                 }
             }

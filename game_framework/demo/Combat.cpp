@@ -32,9 +32,9 @@ namespace demo
             explicit Combat(const Art* art)
             {
                 hero_ = world_.create({237, 204}, Sprite{{-66, 0, 132, 132}, {},
-                    art ? art->texture() : 0, art ? art->uv(Knight) : UV{}, 1});
+                    art ? art->texture() : Texture{}, art ? art->uv(Knight) : UV{}, 1});
                 foe_ = world_.create({716, 203}, Sprite{{-87, 0, 174, 174}, {},
-                    art ? art->texture() : 0, art ? art->uv(Sentinel) : UV{}, 1});
+                    art ? art->texture() : Texture{}, art ? art->uv(Sentinel) : UV{}, 1});
             }
 
             void update(const Input& input, float dt) override

@@ -14,6 +14,14 @@ namespace gf
 {
     class Application;
 
+    enum class VertexUpload { Replace, OrphanAndUpdate };
+
+    struct RenderStats
+    {
+        std::size_t drawCalls{}, quads{}, textureBinds{}, uploadedBytes{};
+        double uploadCpuMs{};
+    };
+
     class Renderer
     {
     public:
@@ -24,13 +32,15 @@ namespace gf
         // Texture rows are supplied top to bottom in RGBA8 format.
         Texture createTexture(int width, int height, std::span<const std::uint8_t> rgba);
         Texture loadTexture(const std::filesystem::path& path);
-        void destroyTexture(Texture texture);
+        AssetManager& assets() { return assets_; }
+        RenderStats stats() const;
+        void setVertexUpload(VertexUpload method);
 
-        void begin(int width, int height);
+        void begin(int width, int height, Vec2 canvasSize = DefaultCanvasSize);
         void present();
         void setCamera(const Camera2D& camera);
         void resetCamera();
-        void quad(Rect rect, Color color, Texture texture = {}, UV uv = {}, bool flipX = false);
+        void quad(Rect rect, Color color, const Texture& texture = {}, UV uv = {}, bool flipX = false);
         void gradient(Rect rect, Color bottom, Color top);
         void line(Vec2 from, Vec2 to, float thickness, Color color);
         void outline(Rect rect, float thickness, Color color);
@@ -49,5 +59,6 @@ namespace gf
 
         struct State;
         std::unique_ptr<State> state_;
+        AssetManager assets_;
     };
 }

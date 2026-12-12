@@ -118,6 +118,7 @@ namespace gf
         std::string title;
         WindowOptions options;
         Input input;
+        Vec2 inputCanvas{DefaultCanvasSize};
         int windowedX{}, windowedY{}, windowedWidth{}, windowedHeight{};
         bool pauseRequested{}, fullscreenRequested{}, running{};
 
@@ -236,11 +237,16 @@ namespace gf
             glfwGetWindowSize(handle.get(), &width, &height);
             double x = 0, y = 0;
             glfwGetCursorPos(handle.get(), &x, &y);
-            if (width <= 0 || height <= 0 || x < 0 || y < 0 || x >= width || y >= height)
-                return std::nullopt;
             const auto [pixelsWide, pixelsHigh] = framebufferSize();
-            return Viewport::fit(pixelsWide, pixelsHigh).mapCursor(
-                x * pixelsWide / width, y * pixelsHigh / height);
+            return Viewport::fit(pixelsWide, pixelsHigh, inputCanvas).mapWindowCursor(
+                x, y, width, height, pixelsWide, pixelsHigh);
+        }
+
+        void useCanvas(Vec2 size)
+        {
+            // Validate before entering GLFW callbacks.
+            Viewport::fit(0, 0, size);
+            inputCanvas = size;
         }
 
         void toggleFullscreen()
@@ -333,12 +339,14 @@ namespace gf
         const auto frameRateLimit = window.options.maxFramesPerSecond;
         const auto targetFrame = Seconds(frameRateLimit > 0 ? 1.0 / frameRateLimit : 0.0);
         stats_ = {};
+        window.useCanvas(scene->canvasSize());
         if (window.options.visible)
             glfwShowWindow(native);
 
         while (!glfwWindowShouldClose(native))
         {
             const auto frameStart = Clock::now();
+            window.useCanvas(scene->canvasSize());
             glfwPollEvents();
             if (glfwWindowShouldClose(native) || window.input.pressed(Key::Escape))
                 break;
@@ -382,12 +390,14 @@ namespace gf
                         ++stats_.fixedUpdates;
                     }
                     window.input.endStep();
+                    window.useCanvas(scene->canvasSize());
+                    window.input.mouseEvent(focused ? window.cursor() : std::nullopt);
                     accumulator -= FixedStep;
                 }
                 scene->variableUpdate(static_cast<float>(stats_.deltaSeconds));
             }
 
-            renderer_->begin(width, height);
+            renderer_->begin(width, height, scene->canvasSize());
             scene->render(*renderer_, paused ? 1.f : static_cast<float>(accumulator / FixedStep), debug);
             renderer_->present();
             if (frameRateLimit > 0)

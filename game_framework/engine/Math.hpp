@@ -41,8 +41,6 @@ namespace gf
         }
     };
 
-    using Texture = unsigned;
-
     struct UV
     {
         float left{}, top{}, right{ 1 }, bottom{ 1 };

@@ -243,10 +243,15 @@ int main(int argc, char** argv)
         }
         if (option == "--render-test" || option == "--render-test-46")
             return checks::render(logger, option == "--render-test-46") ? 0 : 77;
+        if (option == "--render-benchmark")
+        {
+            checks::benchmark(logger);
+            return 0;
+        }
         if (!option.empty() && option != "--vault" && option != "--camera")
         {
             std::cerr << "Usage: Sandbox [--vault | --camera | --self-test | --smoke-test"
-                " | --render-test | --render-test-46 | --benchmark]\n";
+                " | --render-test | --render-test-46 | --benchmark | --render-benchmark]\n";
             return 2;
         }
 

@@ -64,7 +64,7 @@ namespace demo
         }
     }
 
-    Art::Art(gf::Renderer& renderer) : renderer_(renderer)
+    Art::Art(gf::Renderer& renderer)
     {
         std::array<std::uint8_t, Width * Size * 4> rgba{};
         for (int tile = 0; tile < Tiles; ++tile)
@@ -83,16 +83,12 @@ namespace demo
                 }
             }
         }
-        texture_ = renderer_.createTexture(Width, Size, rgba);
+        atlas_ = gf::TextureAtlas(renderer.createTexture(Width, Size, rgba));
     }
-
-    Art::~Art() { renderer_.destroyTexture(texture_); }
 
     gf::UV Art::uv(Tile tile) const
     {
-        const auto index = static_cast<float>(tile);
-        const auto count = static_cast<float>(Tiles);
-        return { index / count, 0, (index + 1) / count, 1 };
+        return atlas_.region(static_cast<int>(tile) * Size, 0, Size, Size);
     }
 
     std::unique_ptr<gf::Scene> makeScene(Mode mode, const Art* art)

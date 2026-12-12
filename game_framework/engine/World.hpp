@@ -1,6 +1,8 @@
 #pragma once
 
 #include "Math.hpp"
+#include "Texture2D.hpp"
+#include <array>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -14,6 +16,22 @@ namespace gf
     {
         Vec2 position{};
         Vec2 previous{};
+        float rotation{}; // Counterclockwise radians.
+        Vec2 scale{1, 1};
+        Vec2 pivot{};     // Local offset from position, in world units.
+        float previousRotation{};
+        Vec2 previousScale{1, 1};
+        Vec2 previousPivot{};
+
+        void snapshot()
+        {
+            previous = position;
+            previousRotation = rotation;
+            previousScale = scale;
+            previousPivot = pivot;
+        }
+
+        std::array<Vec2, 4> corners(Rect area, float alpha) const;
     };
 
     struct Sprite
@@ -74,7 +92,7 @@ namespace gf
         void beginStep()
         {
             for (auto& item : objects_)
-                item.second.transform.previous = item.second.transform.position;
+                item.second.transform.snapshot();
         }
 
     private:

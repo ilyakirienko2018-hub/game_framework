@@ -31,6 +31,8 @@ namespace gf
         // Both input conversions omit points outside the fitted viewport.
         std::optional<Vec2> mapMouse(int x, int y) const;
         std::optional<Vec2> mapCursor(double framebufferX, double framebufferY) const;
+        std::optional<Vec2> mapWindowCursor(double windowX, double windowY, int windowWidth, int windowHeight,
+            int framebufferWidth, int framebufferHeight) const;
         Vec2 canvasToFramebuffer(Vec2 point) const;
     };
 

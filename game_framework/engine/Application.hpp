@@ -34,6 +34,8 @@ namespace gf
         virtual ~Scene() = default;
         void tick(const Input& input);
         virtual void render(Renderer& renderer, float alpha, bool debug) const = 0;
+        // Shared by Input and the default rendering pass.
+        virtual Vec2 canvasSize() const { return DefaultCanvasSize; }
         const World& objects() const { return world_; }
 
     protected:

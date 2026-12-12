@@ -36,6 +36,8 @@ add_library(Engine STATIC
     engine/Physics.hpp
     engine/Renderer.cpp
     engine/Renderer.hpp
+    engine/Texture2D.hpp
+    engine/World.cpp
     engine/World.hpp
 )
 target_compile_features(Engine PUBLIC cxx_std_20)

@@ -56,6 +56,15 @@ namespace gf
             static_cast<float>((1.0 - localY / height) * canvasSize.y)};
     }
 
+    std::optional<Vec2> Viewport::mapWindowCursor(double windowX, double windowY, int windowWidth, int windowHeight,
+        int framebufferWidth, int framebufferHeight) const
+    {
+        if (!(windowX >= 0 && windowX < windowWidth && windowY >= 0 && windowY < windowHeight)
+            || framebufferWidth <= 0 || framebufferHeight <= 0)
+            return {};
+        return mapCursor(windowX * framebufferWidth / windowWidth, windowY * framebufferHeight / windowHeight);
+    }
+
     Vec2 Viewport::canvasToFramebuffer(Vec2 point) const
     {
         if (width <= 0 || height <= 0)

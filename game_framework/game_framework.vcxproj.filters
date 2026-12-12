@@ -24,6 +24,7 @@
     <ClCompile Include="engine\Logger.cpp"><Filter>Engine</Filter></ClCompile>
     <ClCompile Include="engine\Physics.cpp"><Filter>Engine</Filter></ClCompile>
     <ClCompile Include="engine\Renderer.cpp"><Filter>Engine</Filter></ClCompile>
+    <ClCompile Include="engine\World.cpp"><Filter>Engine</Filter></ClCompile>
     <ClCompile Include="demo\CameraDemo.cpp"><Filter>Demos</Filter></ClCompile>
     <ClCompile Include="demo\Combat.cpp"><Filter>Demos</Filter></ClCompile>
     <ClCompile Include="demo\Demo.cpp"><Filter>Demos</Filter></ClCompile>
@@ -39,6 +40,7 @@
     <ClInclude Include="engine\Math.hpp"><Filter>Engine</Filter></ClInclude>
     <ClInclude Include="engine\Physics.hpp"><Filter>Engine</Filter></ClInclude>
     <ClInclude Include="engine\Renderer.hpp"><Filter>Engine</Filter></ClInclude>
+    <ClInclude Include="engine\Texture2D.hpp"><Filter>Engine</Filter></ClInclude>
     <ClInclude Include="engine\World.hpp"><Filter>Engine</Filter></ClInclude>
     <ClInclude Include="demo\Demo.hpp"><Filter>Demos</Filter></ClInclude>
     <ClInclude Include="tests\RendererChecks.hpp"><Filter>Tests</Filter></ClInclude>

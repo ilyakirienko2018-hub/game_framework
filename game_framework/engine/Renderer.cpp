@@ -7,6 +7,7 @@
 #include <glad/gl.h>
 #include <GLFW/glfw3.h>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <limits>
@@ -23,9 +24,11 @@ namespace gf
             Vec2 point;
             Vec2 uv;
             Color color;
+            GLuint textureSlot;
         };
 
         constexpr std::size_t MaxQuads = 2048;
+        constexpr std::size_t TextureSlots = 8;
         constexpr std::array<GLushort, 6> QuadIndices{0, 1, 2, 0, 2, 3};
         static_assert(MaxQuads * 4 - 1 <= std::numeric_limits<GLushort>::max());
 
@@ -58,32 +61,124 @@ namespace gf
 layout(location=0) in vec2 point;
 layout(location=1) in vec2 uv;
 layout(location=2) in vec4 tint;
+layout(location=3) in uint textureSlot;
 uniform mat4 viewProjection;
 out vec2 texCoord;
 out vec4 color;
+flat out uint imageIndex;
 void main() {
     gl_Position = viewProjection * vec4(point, 0.0, 1.0);
     texCoord = uv;
     color = tint;
+    imageIndex = textureSlot;
 })";
-        const char* FragmentSource = R"(#version 330 core
+        std::string fragmentSource()
+        {
+            std::string source = R"(#version 330 core
 in vec2 texCoord;
 in vec4 color;
-uniform sampler2D atlas;
+flat in uint imageIndex;
 out vec4 pixel;
+)";
+            source += "uniform sampler2D images[" + std::to_string(TextureSlots) + "];\n";
+            source += R"(
 void main() {
-    pixel = color * texture(atlas, texCoord);
-})";
+    vec2 dx = dFdx(texCoord);
+    vec2 dy = dFdy(texCoord);
+    vec4 texel = vec4(1.0);
+    switch (imageIndex) {
+)";
+            // GLSL 3.30 requires constant sampler indices, even in a sampler array.
+            for (std::size_t i = 0; i < TextureSlots; ++i)
+            {
+                const auto index = std::to_string(i);
+                source += "case " + index + "u: texel = textureGrad(images[" + index + "], texCoord, dx, dy); break;\n";
+            }
+            return source + "}\n pixel = color * texel;\n}\n";
+        }
+
+        struct TextureRegistry
+        {
+            std::map<GLuint, bool> ids;
+
+            void collect()
+            {
+                for (auto it = ids.begin(); it != ids.end();)
+                {
+                    if (it->second)
+                    {
+                        glDeleteTextures(1, &it->first);
+                        it = ids.erase(it);
+                    }
+                    else
+                        ++it;
+                }
+            }
+
+            void destroyAll()
+            {
+                for (const auto& item : ids)
+                    glDeleteTextures(1, &item.first);
+            }
+        };
+    }
+
+    struct Texture2D::Resource
+    {
+        std::weak_ptr<TextureRegistry> owner;
+        GLuint id{};
+        int width{}, height{};
+
+        ~Resource()
+        {
+            // Handles may outlive the renderer. Only the renderer's thread calls GL.
+            if (const auto registry = owner.lock())
+                registry->ids.find(id)->second = true;
+        }
+    };
+
+    Texture2D::operator bool() const noexcept { return resource_ && !resource_->owner.expired(); }
+    int Texture2D::width() const noexcept { return *this ? resource_->width : 0; }
+    int Texture2D::height() const noexcept { return *this ? resource_->height : 0; }
+
+    UV TextureAtlas::region(int x, int y, int width, int height) const
+    {
+        const int atlasWidth = texture_.width(), atlasHeight = texture_.height();
+        if (x < 0 || y < 0 || width <= 0 || height <= 0
+            || x > atlasWidth - width || y > atlasHeight - height)
+            throw std::invalid_argument("Texture atlas region is out of bounds.");
+        return {static_cast<float>(x) / atlasWidth, static_cast<float>(y) / atlasHeight,
+            static_cast<float>(x + width) / atlasWidth, static_cast<float>(y + height) / atlasHeight};
+    }
+
+    Texture2D AssetManager::loadTexture(const std::filesystem::path& path)
+    {
+        const auto key = std::filesystem::weakly_canonical(path);
+        std::erase_if(textures_, [](const auto& item) { return item.second.expired(); });
+        if (const auto it = textures_.find(key); it != textures_.end())
+        {
+            Texture2D cached;
+            cached.resource_ = it->second.lock();
+            return cached;
+        }
+        auto texture = renderer_.loadTexture(key);
+        textures_.emplace(key, texture.resource_);
+        return texture;
     }
 
     struct Renderer::State
     {
         GLFWwindow* window{};
-        GLuint program{}, vao{}, vbo{}, ebo{}, white{}, font{};
-        GLuint activeTexture{};
+        GLuint program{}, vao{}, vbo{}, ebo{};
+        std::shared_ptr<TextureRegistry> registry = std::make_shared<TextureRegistry>();
+        Texture white, font;
+        std::array<Texture, TextureSlots> textures;
+        std::size_t textureCount{};
+        RenderStats stats;
+        VertexUpload upload{VertexUpload::Replace};
         GLint cameraUniform{-1};
         Viewport viewport;
-        Vec2 canvasSize{};
+        Vec2 baseCanvas{DefaultCanvasSize};
         int framebufferWidth{}, framebufferHeight{};
         std::string driver, version;
         std::vector<Vertex> vertices;
@@ -93,8 +188,7 @@ void main() {
         {
             if (!window || glfwGetCurrentContext() != window)
                 return;
-            if (font) glDeleteTextures(1, &font);
-            if (white) glDeleteTextures(1, &white);
+            registry->destroyAll();
             if (ebo) glDeleteBuffers(1, &ebo);
             if (vbo) glDeleteBuffers(1, &vbo);
             if (vao) glDeleteVertexArrays(1, &vao);
@@ -120,8 +214,9 @@ void main() {
             program = glCreateProgram();
             if (!program)
                 throw std::runtime_error("OpenGL could not create a shader program.");
+            const auto fragment = fragmentSource();
             for (const auto& [type, source] : { std::pair{GL_VERTEX_SHADER, VertexSource},
-                std::pair{GL_FRAGMENT_SHADER, FragmentSource} })
+                std::pair{GL_FRAGMENT_SHADER, fragment.c_str()} })
             {
                 const auto shader = glCreateShader(type);
                 if (!shader)
@@ -154,10 +249,15 @@ void main() {
                 glGetProgramInfoLog(program, length, nullptr, log.data());
                 throw std::runtime_error("GLSL linking failed: " + log);
             }
-            glUseProgram(program); // The only sampler uses texture unit 0.
+            glUseProgram(program);
             cameraUniform = glGetUniformLocation(program, "viewProjection");
-            if (cameraUniform == -1)
-                throw std::runtime_error("OpenGL could not locate the camera uniform.");
+            const auto images = glGetUniformLocation(program, "images[0]");
+            if (cameraUniform == -1 || images == -1)
+                throw std::runtime_error("OpenGL could not locate the 2D renderer uniforms.");
+            std::array<GLint, TextureSlots> units{};
+            for (std::size_t i = 0; i < units.size(); ++i)
+                units[i] = static_cast<GLint>(i);
+            glUniform1iv(images, static_cast<GLsizei>(units.size()), units.data());
 
             glGenVertexArrays(1, &vao);
             glBindVertexArray(vao);
@@ -178,7 +278,9 @@ void main() {
                 reinterpret_cast<const void*>(offsetof(Vertex, uv)));
             glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, sizeof(Vertex),
                 reinterpret_cast<const void*>(offsetof(Vertex, color)));
-            for (GLuint attribute = 0; attribute < 3; ++attribute)
+            glVertexAttribIPointer(3, 1, GL_UNSIGNED_INT, sizeof(Vertex),
+                reinterpret_cast<const void*>(offsetof(Vertex, textureSlot)));
+            for (GLuint attribute = 0; attribute < 4; ++attribute)
                 glEnableVertexAttribArray(attribute);
 
             glEnable(GL_BLEND);
@@ -193,29 +295,63 @@ void main() {
         {
             if (vertices.empty())
                 return;
-            glBindTexture(GL_TEXTURE_2D, activeTexture);
+            for (std::size_t i = 0; i < textureCount; ++i)
+            {
+                glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(i));
+                glBindTexture(GL_TEXTURE_2D, textures[i].resource_->id);
+            }
+            glActiveTexture(GL_TEXTURE0);
             const auto size = static_cast<GLsizeiptr>(vertices.size() * sizeof(Vertex));
-            glBufferData(GL_ARRAY_BUFFER, size, vertices.data(), GL_STREAM_DRAW);
-            const auto count = static_cast<GLsizei>(vertices.size() / 4 * QuadIndices.size());
+            const auto start = std::chrono::steady_clock::now();
+            if (upload == VertexUpload::Replace)
+                glBufferData(GL_ARRAY_BUFFER, size, vertices.data(), GL_STREAM_DRAW);
+            else
+            {
+                glBufferData(GL_ARRAY_BUFFER, MaxQuads * 4 * sizeof(Vertex), nullptr, GL_STREAM_DRAW);
+                glBufferSubData(GL_ARRAY_BUFFER, 0, size, vertices.data());
+            }
+            stats.uploadCpuMs += std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - start).count();
+            const auto quads = vertices.size() / 4;
+            const auto count = static_cast<GLsizei>(quads * QuadIndices.size());
             glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_SHORT, nullptr);
+            ++stats.drawCalls;
+            stats.quads += quads;
+            stats.uploadedBytes += static_cast<std::size_t>(size);
+            stats.textureBinds += textureCount;
             vertices.clear();
+            for (std::size_t i = 0; i < textureCount; ++i)
+                textures[i] = {};
+            textureCount = 0;
         }
 
-        void emit(const std::array<Vec2, 4>& points, Color bottom, Color top, GLuint texture, UV uv)
+        void emit(const std::array<Vec2, 4>& points, Color bottom, Color top, const Texture& texture, UV uv)
         {
-            if (texture != activeTexture || vertices.size() + points.size() > MaxQuads * 4)
-            {
+            const auto& image = texture.resource_ ? texture : white;
+            const auto& owner = image.resource_->owner;
+            if (owner.owner_before(registry) || registry.owner_before(owner))
+                throw std::invalid_argument("Texture does not belong to this renderer.");
+            if (vertices.size() == MaxQuads * 4)
                 flush();
-                activeTexture = texture;
+            const auto end = textures.begin() + textureCount;
+            auto slot = static_cast<std::size_t>(std::find(textures.begin(), end, image) - textures.begin());
+            if (slot == textureCount)
+            {
+                if (textureCount == TextureSlots)
+                {
+                    flush();
+                    slot = 0;
+                }
+                textures[textureCount++] = image;
             }
             const Vec2 coords[] = { {uv.left, uv.bottom}, {uv.right, uv.bottom},
                 {uv.right, uv.top}, {uv.left, uv.top} };
             for (std::size_t i = 0; i < points.size(); ++i)
-                vertices.push_back({points[i], coords[i], i < 2 ? bottom : top});
+                vertices.push_back({points[i], coords[i], i < 2 ? bottom : top, static_cast<GLuint>(slot)});
         }
     };
 
-    Renderer::Renderer(GLFWwindow* window) : state_(std::make_unique<State>())
+    Renderer::Renderer(GLFWwindow* window) : state_(std::make_unique<State>()), assets_(*this)
     {
         state_->initialize(window);
         constexpr std::array<std::uint8_t, 4> white{ 255, 255, 255, 255 };
@@ -248,6 +384,8 @@ void main() {
         if (width <= 0 || height <= 0 || width > maximum || height > maximum
             || rgba.size() != static_cast<std::size_t>(width) * height * 4)
             throw std::invalid_argument("Invalid RGBA texture dimensions or data size.");
+        Texture result;
+        result.resource_ = std::make_shared<Texture2D::Resource>();
         GLuint texture = 0;
         glGenTextures(1, &texture);
         glBindTexture(GL_TEXTURE_2D, texture);
@@ -256,12 +394,25 @@ void main() {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
-        if (glGetError() != GL_NO_ERROR)
+        if (!texture || glGetError() != GL_NO_ERROR)
         {
             glDeleteTextures(1, &texture);
             throw std::runtime_error("OpenGL texture upload failed.");
         }
-        return texture;
+        try
+        {
+            state_->registry->ids.emplace(texture, false);
+        }
+        catch (...)
+        {
+            glDeleteTextures(1, &texture);
+            throw;
+        }
+        result.resource_->id = texture;
+        result.resource_->width = width;
+        result.resource_->height = height;
+        result.resource_->owner = state_->registry;
+        return result;
     }
 
     Texture Renderer::loadTexture(const std::filesystem::path& path)
@@ -309,21 +460,25 @@ void main() {
 #endif
     }
 
-    void Renderer::destroyTexture(Texture texture)
+    RenderStats Renderer::stats() const { return state_->stats; }
+
+    void Renderer::setVertexUpload(VertexUpload method)
     {
-        if (texture)
-        {
-            state_->flush();
-            glDeleteTextures(1, &texture);
-        }
+        state_->flush();
+        state_->upload = method;
     }
 
-    void Renderer::begin(int width, int height)
+    void Renderer::begin(int width, int height, Vec2 canvasSize)
     {
         auto& s = *state_;
+        const Camera2D screen(canvasSize);
+        s.flush();
+        s.registry->collect();
+        s.stats = {};
+        s.baseCanvas = canvasSize;
         s.framebufferWidth = std::max(0, width);
         s.framebufferHeight = std::max(0, height);
-        resetCamera();
+        setCamera(screen);
         glDisable(GL_SCISSOR_TEST);
         glClearColor(0.013f, 0.018f, 0.032f, 1.f);
         glClear(GL_COLOR_BUFFER_BIT);
@@ -333,8 +488,7 @@ void main() {
     {
         auto& s = *state_;
         s.flush();
-        s.canvasSize = camera.canvasSize();
-        s.viewport = Viewport::fit(s.framebufferWidth, s.framebufferHeight, s.canvasSize);
+        s.viewport = Viewport::fit(s.framebufferWidth, s.framebufferHeight, camera.canvasSize());
         const auto& view = s.viewport;
         glViewport(view.x, s.framebufferHeight - view.y - view.height, view.width, view.height);
         const auto matrix = camera.viewProjection();
@@ -343,7 +497,7 @@ void main() {
 
     void Renderer::resetCamera()
     {
-        setCamera(Camera2D{});
+        setCamera(Camera2D(state_->baseCanvas));
     }
 
     void Renderer::present()
@@ -352,11 +506,11 @@ void main() {
         glfwSwapBuffers(state_->window);
     }
 
-    void Renderer::quad(Rect r, Color color, Texture texture, UV uv, bool flipX)
+    void Renderer::quad(Rect r, Color color, const Texture& texture, UV uv, bool flipX)
     {
         if (flipX) std::swap(uv.left, uv.right);
         state_->emit({ Vec2{r.x,r.y}, Vec2{r.right(),r.y}, Vec2{r.right(),r.top()}, Vec2{r.x,r.top()} },
-            color, color, texture ? texture : state_->white, uv);
+            color, color, texture, uv);
     }
 
     void Renderer::gradient(Rect r, Color bottom, Color top)
@@ -412,10 +566,13 @@ void main() {
             { return lhs->sprite->layer < rhs->sprite->layer; });
         for (const auto* object : list)
         {
-            const auto& transform = object->transform;
-            const auto position = transform.previous + (transform.position - transform.previous) * alpha;
             const auto& sprite = *object->sprite;
-            quad(sprite.area.offset(position - camera), sprite.color, sprite.texture, sprite.uv, sprite.flipX);
+            auto points = object->transform.corners(sprite.area, alpha);
+            for (auto& point : points)
+                point = point - camera;
+            auto uv = sprite.uv;
+            if (sprite.flipX) std::swap(uv.left, uv.right);
+            state_->emit(points, sprite.color, sprite.color, sprite.texture, uv);
         }
         if (debug)
         {
@@ -431,11 +588,11 @@ void main() {
     std::array<std::uint8_t, 4> Renderer::readPixel(Vec2 point)
     {
         const auto& s = *state_;
-        if (!(point.x >= 0 && point.x < s.canvasSize.x && point.y >= 0 && point.y < s.canvasSize.y))
-            return {};
         const auto& view = s.viewport;
-        const auto x = static_cast<int>(static_cast<double>(point.x) / s.canvasSize.x * view.width);
-        const auto y = static_cast<int>(static_cast<double>(point.y) / s.canvasSize.y * view.height);
+        if (!(point.x >= 0 && point.x < view.canvasSize.x && point.y >= 0 && point.y < view.canvasSize.y))
+            return {};
+        const auto x = static_cast<int>(static_cast<double>(point.x) / view.canvasSize.x * view.width);
+        const auto y = static_cast<int>(static_cast<double>(point.y) / view.canvasSize.y * view.height);
         return readFramebufferPixel(view.x + x, view.y + view.height - y - 1);
     }
 
