@@ -1,5 +1,6 @@
 #include "Demo.hpp"
 #include <array>
+#include <stdexcept>
 
 namespace demo
 {
@@ -96,6 +97,12 @@ namespace demo
 
     std::unique_ptr<gf::Scene> makeScene(Mode mode, const Art* art)
     {
-        return mode == Mode::Platform ? makePlatform(art) : makeCombat(art);
+        switch (mode)
+        {
+        case Mode::Platform: return makePlatform(art);
+        case Mode::Combat:   return makeCombat(art);
+        case Mode::Camera:   return makeCameraDemo(art);
+        }
+        throw std::invalid_argument("Unknown demo mode.");
     }
 }

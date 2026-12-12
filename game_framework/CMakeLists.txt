@@ -22,9 +22,12 @@ FetchContent_MakeAvailable(glfw)
 add_library(glad STATIC ThirdParty/glad/src/gl.c)
 target_include_directories(glad PUBLIC ThirdParty/glad/include)
 
+
 add_library(Engine STATIC
     engine/Application.cpp
     engine/Application.hpp
+    engine/Camera2D.cpp
+    engine/Camera2D.hpp
     engine/Input.hpp
     engine/Logger.cpp
     engine/Logger.hpp
@@ -61,10 +64,13 @@ endif()
 
 add_executable(Sandbox
     game_framework.cpp
+    demo/CameraDemo.cpp
     demo/Combat.cpp
     demo/Demo.cpp
     demo/Demo.hpp
     demo/Platform.cpp
+    tests/RendererChecks.cpp
+    tests/RendererChecks.hpp
 )
 target_link_libraries(Sandbox PRIVATE Engine)
 set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT Sandbox)
@@ -83,10 +89,15 @@ if(BUILD_TESTING)
     if(GF_ENABLE_GRAPHICS_TESTS)
         add_test(NAME Sandbox.Loop COMMAND Sandbox --smoke-test)
         add_test(NAME Sandbox.OpenGL COMMAND Sandbox --render-test)
-        set_tests_properties(Sandbox.Loop Sandbox.OpenGL PROPERTIES
+        add_test(NAME Sandbox.OpenGL46 COMMAND Sandbox --render-test-46)
+        set_tests_properties(Sandbox.OpenGL46 PROPERTIES SKIP_RETURN_CODE 77)
+        set_tests_properties(Sandbox.Loop Sandbox.OpenGL Sandbox.OpenGL46 PROPERTIES
             LABELS graphics
             RUN_SERIAL TRUE
             TIMEOUT 30
         )
     endif()
 endif()
+
+add_executable(FirstGame games/FirstGame/main.cpp)
+target_link_libraries(FirstGame PRIVATE Engine)

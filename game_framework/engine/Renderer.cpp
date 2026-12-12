@@ -25,6 +25,10 @@ namespace gf
             Color color;
         };
 
+        constexpr std::size_t MaxQuads = 2048;
+        constexpr std::array<GLushort, 6> QuadIndices{0, 1, 2, 0, 2, 3};
+        static_assert(MaxQuads * 4 - 1 <= std::numeric_limits<GLushort>::max());
+
         struct Glyph
         {
             char character;
@@ -54,10 +58,11 @@ namespace gf
 layout(location=0) in vec2 point;
 layout(location=1) in vec2 uv;
 layout(location=2) in vec4 tint;
+uniform mat4 viewProjection;
 out vec2 texCoord;
 out vec4 color;
 void main() {
-    gl_Position = vec4(point, 0.0, 1.0);
+    gl_Position = viewProjection * vec4(point, 0.0, 1.0);
     texCoord = uv;
     color = tint;
 })";
@@ -74,9 +79,12 @@ void main() {
     struct Renderer::State
     {
         GLFWwindow* window{};
-        GLuint program{}, vao{}, vbo{}, white{}, font{};
+        GLuint program{}, vao{}, vbo{}, ebo{}, white{}, font{};
         GLuint activeTexture{};
+        GLint cameraUniform{-1};
         Viewport viewport;
+        Vec2 canvasSize{};
+        int framebufferWidth{}, framebufferHeight{};
         std::string driver, version;
         std::vector<Vertex> vertices;
         std::vector<const Object*> renderList;
@@ -87,6 +95,7 @@ void main() {
                 return;
             if (font) glDeleteTextures(1, &font);
             if (white) glDeleteTextures(1, &white);
+            if (ebo) glDeleteBuffers(1, &ebo);
             if (vbo) glDeleteBuffers(1, &vbo);
             if (vao) glDeleteVertexArrays(1, &vao);
             if (program)
@@ -146,11 +155,24 @@ void main() {
                 throw std::runtime_error("GLSL linking failed: " + log);
             }
             glUseProgram(program); // The only sampler uses texture unit 0.
+            cameraUniform = glGetUniformLocation(program, "viewProjection");
+            if (cameraUniform == -1)
+                throw std::runtime_error("OpenGL could not locate the camera uniform.");
 
             glGenVertexArrays(1, &vao);
             glBindVertexArray(vao);
             glGenBuffers(1, &vbo);
             glBindBuffer(GL_ARRAY_BUFFER, vbo);
+            glGenBuffers(1, &ebo);
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo);
+            std::array<GLushort, MaxQuads * QuadIndices.size()> indices{};
+            for (std::size_t quad = 0; quad < MaxQuads; ++quad)
+            {
+                for (std::size_t i = 0; i < QuadIndices.size(); ++i)
+                    indices[quad * QuadIndices.size() + i] = static_cast<GLushort>(quad * 4 + QuadIndices[i]);
+            }
+            glBufferData(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr>(sizeof(indices)),
+                indices.data(), GL_STATIC_DRAW);
             glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), nullptr);
             glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex),
                 reinterpret_cast<const void*>(offsetof(Vertex, uv)));
@@ -164,7 +186,7 @@ void main() {
             glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
             if (glGetError() != GL_NO_ERROR)
                 throw std::runtime_error("OpenGL could not initialize the 2D renderer state.");
-            vertices.reserve(12288);
+            vertices.reserve(MaxQuads * 4);
         }
 
         void flush()
@@ -174,46 +196,24 @@ void main() {
             glBindTexture(GL_TEXTURE_2D, activeTexture);
             const auto size = static_cast<GLsizeiptr>(vertices.size() * sizeof(Vertex));
             glBufferData(GL_ARRAY_BUFFER, size, vertices.data(), GL_STREAM_DRAW);
-            glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size()));
+            const auto count = static_cast<GLsizei>(vertices.size() / 4 * QuadIndices.size());
+            glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_SHORT, nullptr);
             vertices.clear();
         }
 
         void emit(const std::array<Vec2, 4>& points, Color bottom, Color top, GLuint texture, UV uv)
         {
-            if (texture != activeTexture || vertices.size() + 6 > vertices.capacity())
+            if (texture != activeTexture || vertices.size() + points.size() > MaxQuads * 4)
             {
                 flush();
                 activeTexture = texture;
             }
-            constexpr unsigned order[] = { 0, 1, 2, 0, 2, 3 };
             const Vec2 coords[] = { {uv.left, uv.bottom}, {uv.right, uv.bottom},
                 {uv.right, uv.top}, {uv.left, uv.top} };
-            for (unsigned i : order)
-            {
-                const auto p = points[i];
-                vertices.push_back({ {p.x * (2.f / CanvasWidth) - 1.f,
-                    p.y * (2.f / CanvasHeight) - 1.f}, coords[i], i < 2 ? bottom : top });
-            }
+            for (std::size_t i = 0; i < points.size(); ++i)
+                vertices.push_back({points[i], coords[i], i < 2 ? bottom : top});
         }
     };
-
-    Viewport Viewport::fit(int width, int height)
-    {
-        if (width <= 0 || height <= 0) return {};
-        const auto scale = std::min(static_cast<double>(width) / CanvasWidth,
-            static_cast<double>(height) / CanvasHeight);
-        const auto w = std::max(1, static_cast<int>(std::lround(CanvasWidth * scale)));
-        const auto h = std::max(1, static_cast<int>(std::lround(CanvasHeight * scale)));
-        return { (width - w) / 2, (height - h) / 2, w, h };
-    }
-
-    std::optional<Vec2> Viewport::mapMouse(int px, int py) const
-    {
-        if (px < x || px >= x + width || py < y || py >= y + height)
-            return {};
-        return Vec2{ (px - x + 0.5f) * CanvasWidth / width,
-            CanvasHeight - (py - y + 0.5f) * CanvasHeight / height };
-    }
 
     Renderer::Renderer(GLFWwindow* window) : state_(std::make_unique<State>())
     {
@@ -321,12 +321,29 @@ void main() {
     void Renderer::begin(int width, int height)
     {
         auto& s = *state_;
-        s.viewport = Viewport::fit(width, height);
-        const auto& view = s.viewport;
+        s.framebufferWidth = std::max(0, width);
+        s.framebufferHeight = std::max(0, height);
+        resetCamera();
         glDisable(GL_SCISSOR_TEST);
         glClearColor(0.013f, 0.018f, 0.032f, 1.f);
         glClear(GL_COLOR_BUFFER_BIT);
-        glViewport(view.x, height - view.y - view.height, view.width, view.height);
+    }
+
+    void Renderer::setCamera(const Camera2D& camera)
+    {
+        auto& s = *state_;
+        s.flush();
+        s.canvasSize = camera.canvasSize();
+        s.viewport = Viewport::fit(s.framebufferWidth, s.framebufferHeight, s.canvasSize);
+        const auto& view = s.viewport;
+        glViewport(view.x, s.framebufferHeight - view.y - view.height, view.width, view.height);
+        const auto matrix = camera.viewProjection();
+        glUniformMatrix4fv(s.cameraUniform, 1, GL_FALSE, matrix.data());
+    }
+
+    void Renderer::resetCamera()
+    {
+        setCamera(Camera2D{});
     }
 
     void Renderer::present()
@@ -413,13 +430,23 @@ void main() {
 
     std::array<std::uint8_t, 4> Renderer::readPixel(Vec2 point)
     {
-        state_->flush();
-        GLint viewport[4]{};
-        glGetIntegerv(GL_VIEWPORT, viewport);
+        const auto& s = *state_;
+        if (!(point.x >= 0 && point.x < s.canvasSize.x && point.y >= 0 && point.y < s.canvasSize.y))
+            return {};
+        const auto& view = s.viewport;
+        const auto x = static_cast<int>(static_cast<double>(point.x) / s.canvasSize.x * view.width);
+        const auto y = static_cast<int>(static_cast<double>(point.y) / s.canvasSize.y * view.height);
+        return readFramebufferPixel(view.x + x, view.y + view.height - y - 1);
+    }
+
+    std::array<std::uint8_t, 4> Renderer::readFramebufferPixel(int x, int y)
+    {
+        auto& s = *state_;
+        if (x < 0 || x >= s.framebufferWidth || y < 0 || y >= s.framebufferHeight)
+            return {};
+        s.flush();
         std::array<std::uint8_t, 4> pixel{};
-        glReadPixels(viewport[0] + static_cast<int>(point.x * viewport[2] / CanvasWidth),
-            viewport[1] + static_cast<int>(point.y * viewport[3] / CanvasHeight),
-            1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel.data());
+        glReadPixels(x, s.framebufferHeight - y - 1, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel.data());
         return pixel;
     }
 

@@ -1,5 +1,6 @@
 #include "demo/Demo.hpp"
 #include "engine/Logger.hpp"
+#include "tests/RendererChecks.hpp"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -98,6 +99,14 @@ namespace
         expect(!input.pressed(Key::Space) && input.down(Key::Space), "Key repeat produced another press.");
         input.loseFocus();
         expect(!input.down(Key::Space), "Input remained held after focus loss.");
+        input.scrollEvent({1, 3});
+        input.scrollEvent({-1, 0.5f});
+        expect(input.scroll().x == 0 && input.scroll().y == 3.5f, "Wheel offsets were not accumulated.");
+        input.endStep();
+        expect(input.scroll().y == 0, "A wheel offset survived into a second simulation step.");
+        input.scrollEvent({0, -1});
+        input.loseFocus();
+        expect(input.scroll().y == 0, "A wheel offset survived focus loss.");
         const auto view = Viewport::fit(1000, 800);
         expect(!view.mapMouse(500, 20) && view.mapMouse(500, 400).has_value(),
             "Letterbox coordinates are incorrect.");
@@ -199,45 +208,6 @@ namespace
         expect(restarted.framebufferSize().first > 0, "A new context failed after shutdown.");
     }
 
-    void checkRender(const Logger& logger)
-    {
-        Application app("Game Framework OpenGL verification",
-            {.visible = false, .vsync = false, .logger = &logger, .preferOpenGl46 = false});
-        auto& renderer = app.renderer();
-        const auto [width, height] = app.framebufferSize();
-        expect(width > 0 && height > 0, "The GLFW framebuffer has invalid dimensions.");
-        renderer.begin(width, height);
-        constexpr std::array<std::uint8_t, 8> colors{ 250, 10, 20, 255, 15, 20, 240, 255 };
-        const auto texture = renderer.createTexture(1, 2, colors);
-        renderer.quad({10, 10, 80, 80}, {}, texture);
-        const auto upper = renderer.readPixel({50, 75});
-        const auto lower = renderer.readPixel({50, 25});
-        expect(upper[0] > 240 && upper[2] < 30 && lower[2] > 230 && lower[0] < 30,
-            "The OpenGL texture or its orientation is incorrect.");
-        renderer.destroyTexture(texture);
-
-        const demo::Art art(renderer);
-        const Input input;
-        const auto platform = demo::makeScene(demo::Mode::Platform, &art);
-        platform->tick(input);
-        renderer.begin(width, height);
-        platform->render(renderer, 1, true);
-        const auto platformColor = renderer.readPixel({29, 506});
-        expect(platformColor[1] > 245 && platformColor[0] > 145 && platformColor[0] < 175,
-            "Platform HUD did not render.");
-        renderer.present();
-
-        const auto combat = demo::makeScene(demo::Mode::Combat, &art);
-        combat->tick(input);
-        renderer.begin(width, height);
-        combat->render(renderer, 1, false);
-        const auto combatColor = renderer.readPixel({29, 506});
-        expect(combatColor[0] > 225 && combatColor[1] > 100 && combatColor[1] < 140,
-            "Combat HUD did not render.");
-        renderer.present();
-        std::cout << "OpenGL checks passed with the 3.3 request. Version: " << renderer.version()
-            << ". Renderer: " << renderer.driver() << '\n';
-    }
 }
 
 int main(int argc, char** argv)
@@ -253,10 +223,12 @@ int main(int argc, char** argv)
             checkMasks(MaskData{});
             checkPhysics();
             checkInput();
+            checks::camera();
             demo::checkPlatform();
             demo::checkCombat();
+            demo::checkCameraDemo();
             std::cout << "PASS: AABB " << (aabbUsesAssembly() ? "NASM/SSE" : "C++ fallback")
-                << ", physics, input, object lifecycle, platform and combat logic.\n";
+                << ", physics, input, object lifecycle, camera and demo logic.\n";
             return 0;
         }
         if (option == "--benchmark")
@@ -269,14 +241,12 @@ int main(int argc, char** argv)
             checkLoop(logger);
             return 0;
         }
-        if (option == "--render-test")
+        if (option == "--render-test" || option == "--render-test-46")
+            return checks::render(logger, option == "--render-test-46") ? 0 : 77;
+        if (!option.empty() && option != "--vault" && option != "--camera")
         {
-            checkRender(logger);
-            return 0;
-        }
-        if (!option.empty() && option != "--vault")
-        {
-            std::cerr << "Usage: Sandbox [--vault | --self-test | --smoke-test | --render-test | --benchmark]\n";
+            std::cerr << "Usage: Sandbox [--vault | --camera | --self-test | --smoke-test"
+                " | --render-test | --render-test-46 | --benchmark]\n";
             return 2;
         }
 
@@ -284,11 +254,14 @@ int main(int argc, char** argv)
         logger.write(LogLevel::Info, std::string("OpenGL renderer: ") + app.renderer().driver());
         logger.write(LogLevel::Info, aabbUsesAssembly() ? "AABB backend: NASM/SSE" : "AABB backend: C++");
         const demo::Art art(app.renderer());
-        auto mode = option == "--vault" ? demo::Mode::Combat : demo::Mode::Platform;
+        auto mode = demo::Mode::Platform;
+        if (option == "--vault") mode = demo::Mode::Combat;
+        if (option == "--camera") mode = demo::Mode::Camera;
         app.run(demo::makeScene(mode, &art), [&](const Input& input) -> std::unique_ptr<Scene>
         {
             if (input.pressed(Key::F1)) mode = demo::Mode::Platform;
             else if (input.pressed(Key::F2)) mode = demo::Mode::Combat;
+            else if (input.pressed(Key::F4)) mode = demo::Mode::Camera;
             else if (!input.pressed(Key::R)) return {};
             return demo::makeScene(mode, &art);
         });

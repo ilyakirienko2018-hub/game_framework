@@ -96,6 +96,7 @@ namespace gf
             case GLFW_KEY_F1:     return static_cast<unsigned>(Key::F1);
             case GLFW_KEY_F2:     return static_cast<unsigned>(Key::F2);
             case GLFW_KEY_F3:     return static_cast<unsigned>(Key::F3);
+            case GLFW_KEY_F4:     return static_cast<unsigned>(Key::F4);
             default:             return std::nullopt;
             }
         }
@@ -190,6 +191,11 @@ namespace gf
                 const bool pressed = action == GLFW_PRESS;
                 window.input.mouseButtonEvent(key, pressed, pressed ? window.cursor() : std::nullopt);
             });
+            glfwSetScrollCallback(handle.get(), [](GLFWwindow* native, double x, double y)
+            {
+                auto& window = *static_cast<Window*>(glfwGetWindowUserPointer(native));
+                window.input.scrollEvent({static_cast<float>(x), static_cast<float>(y)});
+            });
         }
 
         ~Window()
@@ -233,8 +239,8 @@ namespace gf
             if (width <= 0 || height <= 0 || x < 0 || y < 0 || x >= width || y >= height)
                 return std::nullopt;
             const auto [pixelsWide, pixelsHigh] = framebufferSize();
-            return Viewport::fit(pixelsWide, pixelsHigh).mapMouse(
-                static_cast<int>(x * pixelsWide / width), static_cast<int>(y * pixelsHigh / height));
+            return Viewport::fit(pixelsWide, pixelsHigh).mapCursor(
+                x * pixelsWide / width, y * pixelsHigh / height);
         }
 
         void toggleFullscreen()
@@ -286,6 +292,13 @@ namespace gf
 
     std::pair<int, int> Application::framebufferSize() const { return window_->framebufferSize(); }
     std::pair<int, int> Application::contextVersion() const { return window_->contextVersion(); }
+
+    void Application::resizeWindow(int width, int height)
+    {
+        if (width <= 0 || height <= 0)
+            throw std::invalid_argument("Window dimensions must be positive.");
+        glfwSetWindowSize(window_->handle.get(), width, height);
+    }
 
     void Application::run(std::unique_ptr<Scene> scene, const SceneSwitch& changeScene, std::size_t frameLimit)
     {

@@ -7,19 +7,33 @@
     <Filter Include="Demos">
       <UniqueIdentifier>{93995380-89BD-4B04-88EB-625FBE52EBFB}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Tests">
+      <UniqueIdentifier>{4046EA0E-BA4F-4E03-A4B1-C283B69C86C5}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Games">
+      <UniqueIdentifier>{463AC865-F0EF-4FB0-9EED-37A172AB57B3}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Games\FirstGame">
+      <UniqueIdentifier>{AA9D9F0A-3B97-4D14-893C-6CED279DC2B7}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="game_framework.cpp" />
     <ClCompile Include="engine\Application.cpp"><Filter>Engine</Filter></ClCompile>
+    <ClCompile Include="engine\Camera2D.cpp"><Filter>Engine</Filter></ClCompile>
     <ClCompile Include="engine\Logger.cpp"><Filter>Engine</Filter></ClCompile>
     <ClCompile Include="engine\Physics.cpp"><Filter>Engine</Filter></ClCompile>
     <ClCompile Include="engine\Renderer.cpp"><Filter>Engine</Filter></ClCompile>
+    <ClCompile Include="demo\CameraDemo.cpp"><Filter>Demos</Filter></ClCompile>
     <ClCompile Include="demo\Combat.cpp"><Filter>Demos</Filter></ClCompile>
     <ClCompile Include="demo\Demo.cpp"><Filter>Demos</Filter></ClCompile>
     <ClCompile Include="demo\Platform.cpp"><Filter>Demos</Filter></ClCompile>
+    <ClCompile Include="games\FirstGame\main.cpp"><Filter>Games\FirstGame</Filter></ClCompile>
+    <ClCompile Include="tests\RendererChecks.cpp"><Filter>Tests</Filter></ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="engine\Application.hpp"><Filter>Engine</Filter></ClInclude>
+    <ClInclude Include="engine\Camera2D.hpp"><Filter>Engine</Filter></ClInclude>
     <ClInclude Include="engine\Input.hpp"><Filter>Engine</Filter></ClInclude>
     <ClInclude Include="engine\Logger.hpp"><Filter>Engine</Filter></ClInclude>
     <ClInclude Include="engine\Math.hpp"><Filter>Engine</Filter></ClInclude>
@@ -27,6 +41,7 @@
     <ClInclude Include="engine\Renderer.hpp"><Filter>Engine</Filter></ClInclude>
     <ClInclude Include="engine\World.hpp"><Filter>Engine</Filter></ClInclude>
     <ClInclude Include="demo\Demo.hpp"><Filter>Demos</Filter></ClInclude>
+    <ClInclude Include="tests\RendererChecks.hpp"><Filter>Tests</Filter></ClInclude>
   </ItemGroup>
   <ItemGroup>
     <None Include="engine\AabbMasks.asm"><Filter>Engine</Filter></None>

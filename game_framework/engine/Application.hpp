@@ -62,6 +62,7 @@ namespace gf
         FrameStats frameStats() const { return stats_; }
         std::pair<int, int> framebufferSize() const;
         std::pair<int, int> contextVersion() const;
+        void resizeWindow(int width, int height);
         void run(std::unique_ptr<Scene> scene, const SceneSwitch& changeScene = {}, std::size_t frameLimit = 0);
 
     private:

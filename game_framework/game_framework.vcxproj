@@ -39,6 +39,7 @@
     <NMakeOutput>$(GameFrameworkBuildDir)\$(Configuration)\Sandbox.exe</NMakeOutput>
     <NMakeIncludeSearchPath>$(ProjectDir)engine;$(ProjectDir)ThirdParty\glad\include;$(GameFrameworkBuildDir)\_deps\glfw-src\include;$(NMakeIncludeSearchPath)</NMakeIncludeSearchPath>
     <NMakePreprocessorDefinitions>GLFW_INCLUDE_NONE;WIN32_LEAN_AND_MEAN;NOMINMAX;$(NMakePreprocessorDefinitions)</NMakePreprocessorDefinitions>
+    <AdditionalOptions>$(AdditionalOptions) /std:c++20</AdditionalOptions>
     <LocalDebuggerCommand>$(NMakeOutput)</LocalDebuggerCommand>
     <LocalDebuggerWorkingDirectory>$(GameFrameworkBuildDir)\$(Configuration)</LocalDebuggerWorkingDirectory>
     <DebuggerFlavor>WindowsLocalDebugger</DebuggerFlavor>
@@ -46,15 +47,20 @@
   <ItemGroup>
     <ClCompile Include="game_framework.cpp" />
     <ClCompile Include="engine\Application.cpp" />
+    <ClCompile Include="engine\Camera2D.cpp" />
     <ClCompile Include="engine\Logger.cpp" />
     <ClCompile Include="engine\Physics.cpp" />
     <ClCompile Include="engine\Renderer.cpp" />
+    <ClCompile Include="demo\CameraDemo.cpp" />
     <ClCompile Include="demo\Combat.cpp" />
     <ClCompile Include="demo\Demo.cpp" />
     <ClCompile Include="demo\Platform.cpp" />
+    <ClCompile Include="games\FirstGame\main.cpp" />
+    <ClCompile Include="tests\RendererChecks.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="engine\Application.hpp" />
+    <ClInclude Include="engine\Camera2D.hpp" />
     <ClInclude Include="engine\Input.hpp" />
     <ClInclude Include="engine\Logger.hpp" />
     <ClInclude Include="engine\Math.hpp" />
@@ -62,6 +68,7 @@
     <ClInclude Include="engine\Renderer.hpp" />
     <ClInclude Include="engine\World.hpp" />
     <ClInclude Include="demo\Demo.hpp" />
+    <ClInclude Include="tests\RendererChecks.hpp" />
   </ItemGroup>
   <ItemGroup>
     <None Include="engine\AabbMasks.asm" />
